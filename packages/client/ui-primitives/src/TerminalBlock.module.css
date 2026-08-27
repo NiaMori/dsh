@@ -116,15 +116,16 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* `pre`, not `nowrap`: the prompt row renders the command verbatim, and
-   `nowrap` collapses the repeated spaces, tabs, and alignment of an indented
-   continuation. Both hold the single row and the ellipsis. */
+/* The prompt row renders the command verbatim and soft-wraps it like a
+   terminal: `pre-wrap` preserves spaces, tabs, and indentation, while
+   `overflow-wrap: anywhere` prevents an unbroken token from pushing the
+   banner sideways. The banner itself scrolls vertically when the wrapped
+   command grows past its cap. */
 .command {
   min-width: 0;
   color: var(--dsw-alias-label-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Capped to the prompt's line height (Pill's own 24px height would exceed a

@@ -10,14 +10,99 @@
 
 /* Expanded terminal card, matching ToolRow's terminalBody: 4px indent, l1
    hairline, and the max-height scroll on the card's own OUTPUT (banner stays
-   pinned; 224px = the 260px card cap minus the ~36px banner); the margin
+   pinned; 320px leaves room for roughly a screenful of output while the
+   head/tail + expand-all control owns pathological lengths); the margin
    replaces the primitive's standalone vertical margin with the flow's. */
 .terminal {
   --dsl-terminal-font: var(--dsw-font-markdown-code-block-small);
   --dsl-terminal-line-height: 18px;
-  --dsl-terminal-output-max-height: 224px;
+  --dsl-terminal-output-max-height: 320px;
   margin: 4px 0 4px 4px;
   border: 1px solid var(--dsw-alias-border-l1);
+}
+
+/* Wrapper keeps the terminal, its status/duration meta row, and the full-args
+   disclosure as one indented column under the summary row. */
+.terminalWrap {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Settled run status and wall duration under the terminal card. The collapsed
+   row already carries the state dot and the duration, but text makes both
+   readable here without relying on colour or the terminal's own pill. */
+.metaBar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0 2px 4px;
+  padding: 0 8px;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.metaStatus {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.metaStatus[data-state='running'] {
+  color: var(--dsw-alias-label-primary);
+}
+
+.metaStatus[data-state='error'],
+.metaStatus[data-state='stopped'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.metaSep {
+  flex: none;
+  width: 2px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--dsw-alias-label-caption);
+}
+
+.metaDuration {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Full recorded args are secondary to the terminal prompt; a native details
+   disclosure keeps the expanded card scannable while making long commands and
+   extra fields (timeout, sandbox, workdir) reachable without the summary
+   row's ellipsis. */
+.inputDetails {
+  margin: 2px 0 2px 4px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-markdown-code-block);
+  font: var(--dsw-font-markdown-code-block-small);
+}
+
+.inputSummary {
+  padding: 8px 12px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.inputText {
+  margin: 0;
+  padding: 0 12px 12px;
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-primary);
+}
+
+.inputText::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 6px;
+}
+
+.inputText::-webkit-scrollbar-track {
+  margin: 6px 0;
 }
 
 /* A bash execution error can settle without terminal-card material (for
@@ -186,6 +271,15 @@
 /* Error row's collapsed summary: the failure's first line in the error color. */
 .errorSummary {
   color: var(--dsw-alias-state-error-primary);
+}
+
+/* Settled duration rides outside the ellipsized summary so a narrow row clips
+   the command text, never the timing. */
+.duration {
+  flex: none;
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--dsw-alias-label-caption);
 }
 
 /* Hover-revealed Inspect pill under the expanded terminal's bottom-left —

@@ -4,14 +4,13 @@
 //
 // A bash call normally declares the terminal render intent, so this row renders
 // the command's own output through TerminalBlock. Execution failures that
-// settle without terminal material use the bounded generic IN/OUT fallback —
-// both are expand-gated exactly like
-// ToolRow's unified interaction: collapsed by default, the whole summary row
-// is the toggle (click / Enter / Space, icon→chevron hover preview; the
-// summary stays inline while open),
-// and the expanded card max-height-scrolls inside its own surface with the
-// full output (maxLines Infinity — no middle collapse). An error row's
-// collapsed summary is the failure's first line in the error color.
+// settle without terminal material use the bounded generic IN/OUT fallback.
+// Both paths are expand-gated: the whole summary row is the toggle (click /
+// Enter / Space, icon→chevron hover preview; the summary stays inline while
+// open). The expanded terminal keeps the command fully visible, caps very long
+// output behind TerminalBlock's head/tail + expand-all control, and shows the
+// settled run status and wall duration plus the complete recorded args. An
+// error row's collapsed summary is the failure's first line in the error color.
 
 import { useState, type KeyboardEvent } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
@@ -22,9 +21,19 @@ import {
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { terminalBlockLabels, terminalCardModel, terminalFailed } from '../models/terminal-card-model.ts'
-import { toolRowModel, type ToolRowState } from '../models/tool-call-model.ts'
+import { toolRowModel, type ToolCallBlock, type ToolRowState } from '../models/tool-call-model.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import css from './bash-sample.module.css'
+
+/**
+ * Output lines rendered before TerminalBlock collapses the middle. A very long
+ * command result therefore mounts with a bounded head/tail slice and one
+ * explicit "expand the rest" control; shorter results render whole. The value
+ * is deliberately well above the primitive's default so ordinary commands no
+ * longer read as truncated while pathological output still cannot dominate the
+ * message flow.
+ */
+export const BASH_TERMINAL_MAX_LINES = 200
 
 /** Bash row props: the toolview runtime share plus the standard locale seat. */
 type BashRowProps = ToolCallViewProps & PropsLocale<'conversation'>
@@ -45,6 +54,47 @@ function stateStatus(state: ToolRowState, t: BashRowProps['t']): string | null {
     case 'error': return t('bash.failed')
     case 'stopped': return t('bash.stopped')
     default: return null
+  }
+}
+
+/**
+ * Settled wall duration for a call whose paired start is still in-window.
+ * Running calls and window-truncated results carry no duration, and a negative
+ * clock skew clamps to zero rather than rendering a negative label.
+ * @param block - running or settled bash call slice.
+ * @returns elapsed milliseconds, or null when one timestamp is absent.
+ */
+function settledDurationMs(block: ToolCallBlock): number | null {
+  if (!('kind' in block) || block.callTime === null) return null
+  return Math.max(0, block.time - block.callTime)
+}
+
+/**
+ * Localized bash duration with one decimal below ten seconds and whole seconds
+ * from there — bash calls are usually sub-second, where flooring to `0秒`
+ * would hide the signal the meta row exists to show.
+ * @param ms - non-negative elapsed milliseconds.
+ * @param t - conversation locale seat.
+ * @returns localized duration text.
+ */
+function formatBashDuration(ms: number, t: BashRowProps['t']): string {
+  const seconds = Math.max(0, ms) / 1000
+  if (seconds < 60) {
+    const value = seconds < 10 ? String(Math.round(seconds * 10) / 10) : String(Math.round(seconds))
+    return t('duration.seconds', { seconds: value })
+  }
+  const minutes = Math.floor(seconds / 60)
+  const rest = String(Math.floor(seconds % 60)).padStart(2, '0')
+  return t('duration.minutes', { minutes, seconds: rest })
+}
+
+/** Visible status text for the expanded meta row; the collapsed row keeps the dot/aria label only. */
+function visibleStatus(state: ToolRowState, t: BashRowProps['t']): string {
+  switch (state) {
+    case 'running': return t('bash.running')
+    case 'error': return t('bash.failed')
+    case 'stopped': return t('bash.stopped')
+    default: return t('terminal.done')
   }
 }
 
@@ -75,6 +125,11 @@ export function BashRow({ toolName, block, sessionId, useSessions, inspect, t }:
   const expandable = terminal !== null || genericError
   const open = expanded && expandable
   const failureLine = model.state === 'error' ? model.errorSummary : null
+  const durationMs = settledDurationMs(block)
+  const durationText = durationMs === null
+    ? null
+    : t('bash.duration', { duration: formatBashDuration(durationMs, t) })
+  const statusLabel = visibleStatus(state, t)
   const toggleExpand = () => {
     setExpanded(v => !v)
   }
@@ -116,6 +171,12 @@ export function BashRow({ toolName, block, sessionId, useSessions, inspect, t }:
         <span className={clsx(css.summary, failureLine !== null && css.errorSummary)}>
           {failureLine ?? terminal?.description ?? model.summary}
         </span>
+        {durationText !== null && (
+          <>
+            <span className={css.sep} aria-hidden />
+            <span className={css.duration}>{durationText}</span>
+          </>
+        )}
       </div>
       {open && (
         /* Same hover-Inspect posture as ToolRow's expanded body, replicated
@@ -123,33 +184,61 @@ export function BashRow({ toolName, block, sessionId, useSessions, inspect, t }:
         <div className={css.bodyWrap}>
           {terminal !== null
             ? (
-              <TerminalBlock
-                {...terminal.card}
-                maxLines={Infinity}
-                labels={terminalBlockLabels(t)}
-                className={css.terminal}
-              />
-            )
-            : (
-              <div className={css.ioCard}>
+              <div className={css.terminalWrap}>
+                <TerminalBlock
+                  {...terminal.card}
+                  maxLines={BASH_TERMINAL_MAX_LINES}
+                  labels={terminalBlockLabels(t)}
+                  className={css.terminal}
+                />
+                <div className={css.metaBar} data-bash-meta="">
+                  <span className={css.metaStatus} data-state={state}>{statusLabel}</span>
+                  {durationText !== null && (
+                    <>
+                      <span className={css.metaSep} aria-hidden />
+                      <span className={css.metaDuration}>{durationText}</span>
+                    </>
+                  )}
+                </div>
                 {model.body !== null && (
-                  <div className={css.ioSection}>
-                    <span className={css.ioLabel}>IN</span>
-                    <span className={css.ioText}>{model.body}</span>
-                  </div>
-                )}
-                {model.body !== null && model.output !== null && (
-                  <span className={css.ioDivider} aria-hidden />
-                )}
-                {model.output !== null && (
-                  <div className={css.ioSection}>
-                    <span className={css.ioLabel}>OUT</span>
-                    <span className={css.ioText} data-error>
-                      {model.output}
-                    </span>
-                  </div>
+                  <details className={css.inputDetails}>
+                    <summary className={css.inputSummary}>{t('bash.input')}</summary>
+                    <pre className={css.inputText}>{model.body}</pre>
+                  </details>
                 )}
               </div>
+            )
+            : (
+              <>
+                <div className={css.ioCard}>
+                  {model.body !== null && (
+                    <div className={css.ioSection}>
+                      <span className={css.ioLabel}>IN</span>
+                      <span className={css.ioText}>{model.body}</span>
+                    </div>
+                  )}
+                  {model.body !== null && model.output !== null && (
+                    <span className={css.ioDivider} aria-hidden />
+                  )}
+                  {model.output !== null && (
+                    <div className={css.ioSection}>
+                      <span className={css.ioLabel}>OUT</span>
+                      <span className={css.ioText} data-error>
+                        {model.output}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className={css.metaBar} data-bash-meta="">
+                  <span className={css.metaStatus} data-state={state}>{statusLabel}</span>
+                  {durationText !== null && (
+                    <>
+                      <span className={css.metaSep} aria-hidden />
+                      <span className={css.metaDuration}>{durationText}</span>
+                    </>
+                  )}
+                </div>
+              </>
             )}
           {inspect !== undefined && (
             <button type="button" className={css.inspectButton} onClick={inspect}>

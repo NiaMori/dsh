@@ -14,14 +14,14 @@
   - img
   - img
   - text: Context injection @deepseek-ai/dsh-system-prompt
-- 'button "Failed Bash Error: tool call aborted" [expanded]':
+- 'button "Failed Bash Error: tool call aborted Ran {{duration}}" [expanded]':
   - img
-  - text: "Failed Bash Error: tool call aborted"
-- text: "IN { \"command\": \"node -e \\\"require('node:fs').writeFileSync('started.txt', 'started'); setInterval(() => {}, 1000)\\\"\", \"description\": \"Wait until cancellation\" } OUT Error: tool call aborted"
+  - text: "Failed Bash Error: tool call aborted Ran {{duration}}"
+- text: "IN { \"command\": \"node -e \\\"require('node:fs').writeFileSync('started.txt', 'started'); setInterval(() => {}, 1000)\\\"\", \"description\": \"Wait until cancellation\" } OUT Error: tool call aborted Failed Ran {{duration}}"
 - button "Inspect"
-- 'button "Failed Bash Error: tool call aborted before dispatch"':
+- 'button "Failed Bash Error: tool call aborted before dispatch Ran {{duration}}"':
   - img
-  - text: "Failed Bash Error: tool call aborted before dispatch"
+  - text: "Failed Bash Error: tool call aborted before dispatch Ran {{duration}}"
 - textbox "Message the agent"
 - button "Commands":
   - img
@@ -30,4 +30,4 @@
   - text: DeepSeek-V4-Flash
   - img
 - button "Send message" [disabled]
-- text: 1 turns · 1 steps LLM {{duration}} · Tool call {{duration}} TTFT avg {{duration}} · {{throughput}} tok/s Cache hit 0% Input 10 tok · Output 10 tok
+- text: 1 turns · 1 steps LLM {{duration}} · Tool call {{duration}} TTFT avg {{duration}} · {{throughput}} tok/s Cache hit 0% Input 10 tok · Output 10 tok ¥0.000060

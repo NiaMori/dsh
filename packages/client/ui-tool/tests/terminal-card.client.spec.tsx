@@ -21,7 +21,7 @@ import { terminalCardModel, terminalFailed } from '../src/client/tool/models/ter
 import { createChatStore } from '@deepseek-ai/dsh-client-ui-conversation/src/client/stores.ts'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
 import { DetailsPanel } from '@deepseek-ai/dsh-client-ui-conversation/src/client/skeleton/DetailsPanel.tsx'
-import { BashRow } from '../src/client/tool/toolviews/bash-sample.tsx'
+import { BASH_TERMINAL_MAX_LINES, BashRow } from '../src/client/tool/toolviews/bash-sample.tsx'
 import { renderToolDetails, SessionProviderStub, toolChatSnapshot } from './tool-details-render.client.tsx'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 
@@ -439,6 +439,62 @@ describe('BashRow terminal card', () => {
     expect(view.getByText('OUT')).toBeTruthy()
     expect(view.getByText(/"command": "ls -la"/)).toBeTruthy()
     expect(view.container.querySelector('[data-error]')?.textContent).toBe('Error: command aborted')
+    expect(view.container.querySelector('[data-bash-meta]')?.textContent).toContain('失败')
+  })
+
+  it('shows settled wall duration and a visible status text when expanded', () => {
+    const view = render(<BashRow {...rowProps(settled({ time: 1_850, callTime: 1_000 }))} />)
+    const row = view.container.querySelector('[data-sample="bash"]')!
+    expect(row.textContent).toContain('用时 0.9秒')
+    fireEvent.click(row)
+    const meta = view.container.querySelector('[data-bash-meta]')!
+    expect(meta.textContent).toContain('已完成')
+    expect(meta.textContent).toContain('用时 0.9秒')
+  })
+
+  it('formats whole-second and minute durations on the collapsed row', () => {
+    const whole = render(<BashRow {...rowProps(settled({ time: 12_000, callTime: 1_000 }))} />)
+    expect(whole.container.querySelector('[data-sample="bash"]')?.textContent).toContain('用时 11秒')
+    cleanup()
+    const minute = render(<BashRow {...rowProps(settled({ time: 126_000, callTime: 1_000 }))} />)
+    expect(minute.container.querySelector('[data-sample="bash"]')?.textContent).toContain('用时 2分05秒')
+  })
+
+  it('omits duration when the paired call start is outside the window', () => {
+    const view = render(<BashRow {...rowProps(settled({ callTime: null }))} />)
+    const row = view.container.querySelector('[data-sample="bash"]')!
+    expect(row.textContent).not.toContain('用时')
+    fireEvent.click(row)
+    expect(view.container.querySelector('[data-bash-meta]')?.textContent).not.toContain('用时')
+  })
+
+  it('omits the full-args disclosure when the call head records no args', () => {
+    const view = render(<BashRow {...rowProps(settled({
+      call: { name: 'bash', argsRaw: '' },
+    }))} />)
+    fireEvent.click(view.container.querySelector('[data-sample="bash"]')!)
+    expect(view.queryByText('完整输入')).toBeNull()
+  })
+
+  it('caps very long output with TerminalBlock\'s head/tail expand control', () => {
+    const long = Array.from({ length: BASH_TERMINAL_MAX_LINES + 5 }, (_, i) => `row-${i}`)
+    const view = render(<BashRow {...rowProps(settled({
+      resultView: resultTerminal({ output: `${long.join('\n')}\n` }),
+    }))} />)
+    fireEvent.click(view.container.querySelector('[data-sample="bash"]')!)
+    const expand = view.getByRole('button', { name: '展开其余 5 行输出' })
+    fireEvent.click(expand)
+    expect(view.getByRole('button', { name: '收起输出' })).toBeTruthy()
+  })
+
+  it('keeps the complete recorded args reachable under the terminal card', () => {
+    const view = render(<BashRow {...rowProps(settled({
+      call: { name: 'bash', argsRaw: '{"command":"ls -la","description":"List files","timeoutMs":1234}' },
+    }))} />)
+    fireEvent.click(view.container.querySelector('[data-sample="bash"]')!)
+    fireEvent.click(view.getByText('完整输入'))
+    expect(view.getByText(/timeoutMs/)).toBeTruthy()
+    expect(view.getByText(/"command": "ls -la"/)).toBeTruthy()
   })
 })
 
